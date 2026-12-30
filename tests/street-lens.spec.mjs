@@ -24,7 +24,8 @@ function sources({ t, calm }) {
   window.__ran = [];
   window.IRELAND_PATH = window.UK_PATH = 'M0 0';
   window.EventSource = class { addEventListener() {} close() {} };
-  const place = { id: 'p1', name: t.place, postcode: 'SE10 9JY', level: t.level, lat: 51.48, lon: 0,
+  window.__queries = [];
+  const place = { id: "it's a place", name: t.place, postcode: 'SE10 9JY', level: t.level, lat: 51.48, lon: 0,
     district: t.district, districtCode: 'E09000011', districtSlug: 'greenwich', lsoa: 'E01001652', lsoaName: t.lsoa, constituency: 'Greenwich' };
   const crimes = Array.from({ length: 3 }, () => ({ category: t.crime, month: calm ? '2026-10' : t.month }));
   const postcode = { postcode: 'SE10 9JY', latitude: 51.48, longitude: 0, outcode: 'SE10', admin_ward: t.ward, admin_district: t.district,
@@ -32,7 +33,7 @@ function sources({ t, calm }) {
   const answer = { rows: [{ [t.column]: t.cell, list: [t.listed, 'b'], n: 3 }], cypher: t.cypher, warnings: [t.warning], cost: { apiCalls: 2, ms: t.ms } };
   window.gateway = {
     kg: {
-      query: async ({ cypher }) => ({ rows: cypher.includes('HAS_SCHOOL') ? [{ name: t.school }, { name: 'St Mary & St John' }] : [place] }),
+      query: async ({ cypher, params }) => (window.__queries.push({ cypher, params }), { rows: cypher.includes('HAS_SCHOOL') ? [{ name: t.school }, { name: 'St Mary & St John' }] : [place] }),
       ask: async ({ question }) => {
         if (question.startsWith('fail')) throw new Error(t.failure);
         return question.startsWith('none') ? { ...answer, rows: [] } : answer;
@@ -146,6 +147,13 @@ test('a question, its answer, an empty answer and a failure are shown as text', 
   await page.waitForFunction(() => document.getElementById('ask').textContent.includes('Error:'));
   await shows(page, '#ask', ['question', 'failure']);
   await nothingRan(page);
+}));
+
+test("a place's schools are asked for with its id as a parameter", () => withPage({}, async ({ page }) => {
+  await page.waitForFunction(() => window.__queries.some((q) => q.cypher.includes('HAS_SCHOOL')));
+  const { cypher, params } = await page.evaluate(() => window.__queries.find((q) => q.cypher.includes('HAS_SCHOOL')));
+  assert.ok(!cypher.includes("it's a place"), cypher);
+  assert.deepEqual(JSON.parse(params), { id: "it's a place" });
 }));
 
 test('ordinary names look as they did', () => withPage({ calm: true }, async ({ page, errors }) => {

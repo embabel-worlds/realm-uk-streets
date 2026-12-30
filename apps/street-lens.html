@@ -378,8 +378,9 @@ async function select(p) {
   (async () => {
     try {
       if (p.ephemeral) { $('schools').innerHTML = section('schools', html`<p class="quiet">watch this place to index its schools</p>`); return; }
-      const r = await gateway.kg.query({ cypher:
-        `MATCH (p:UkPlace {id:'${p.id}'})-[:HAS_SCHOOL]->(s:School) RETURN s.name AS name ORDER BY name` });
+      const r = await gateway.kg.query({
+        cypher: 'MATCH (p:UkPlace {id: $id})-[:HAS_SCHOOL]->(s:School) RETURN s.name AS name ORDER BY name',
+        params: JSON.stringify({ id: p.id }) });
       const names = (r.rows || []).map((x) => x.name).filter(Boolean);
       $('schools').innerHTML = section(`schools within 1.5 km · ${(r.rows || []).length}`,
         names.length ? html`<p style="font-size:12.5px;line-height:1.8;color:var(--sl-dim)">${names.slice(0, 10).join(' · ')}</p>`
