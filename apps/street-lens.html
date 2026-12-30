@@ -121,6 +121,15 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
+
+/* ── markup ──
+ * Every value goes into the page through html`…`, which writes it as text: school names come from Wikidata, business names
+ * from their owners, petitions from the public. Only what html`…` itself made goes in as markup, alone or in a list. So
+ * build with html`…` and nothing else: a plain string, or a join of pieces, is text. */
+class Markup { constructor(text) { this.text = text; } toString() { return this.text; } }
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`);
+const written = (v) => v instanceof Markup ? v.text : Array.isArray(v) ? v.map(written).join('') : escapeHtml(v);
+const html = (parts, ...values) => new Markup(parts.reduce((all, part, i) => all + written(values[i - 1]) + part));
 const X = (lon) => (Number(lon) + 11) * 26.38466;
 const Y = (lat) => (61.2 - Number(lat)) * 46;
 const ETH_COLOURS = { 'Asian': '#e0b64f', 'Black': '#7d9df0', 'Mixed': '#58c98a', 'White': '#b9beca', 'Other': '#e05c5c' };
@@ -132,22 +141,21 @@ function status(text, err) { const s = $('status'); s.textContent = text || ''; 
 /* ── the map ── */
 function drawMap() {
   const dots = places.map((p, i) =>
-    `<circle class="dot${p === selected ? ' on' : ''}" r="${p === selected ? 6.5 : 5}"
+    html`<circle class="dot${p === selected ? ' on' : ''}" r="${p === selected ? 6.5 : 5}"
        cx="${X(p.lon).toFixed(1)}" cy="${Y(p.lat).toFixed(1)}" data-i="${i}">
-       <title>${p.name}</title></circle>` +
-    (p === selected ? `<text class="dotlabel" x="${(X(p.lon) + 8).toFixed(1)}" y="${(Y(p.lat) + 3).toFixed(1)}">${p.name}</text>` : '')).join('');
+       <title>${p.name}</title></circle>${
+      p === selected ? html`<text class="dotlabel" x="${(X(p.lon) + 8).toFixed(1)}" y="${(Y(p.lat) + 3).toFixed(1)}">${p.name}</text>` : ''}`);
   const ghostMark = ghost
-    ? `<circle class="dot ghost" r="6" cx="${X(ghost.lon).toFixed(1)}" cy="${Y(ghost.lat).toFixed(1)}"
+    ? html`<circle class="dot ghost" r="6" cx="${X(ghost.lon).toFixed(1)}" cy="${Y(ghost.lat).toFixed(1)}"
          style="fill:none;stroke:var(--sl-accent);stroke-width:1.6;stroke-dasharray:3 2"></circle>
        <text class="dotlabel" x="${(X(ghost.lon) + 9).toFixed(1)}" y="${(Y(ghost.lat) + 3).toFixed(1)}">${ghost.name}</text>`
     : '';
   $('map').innerHTML =
-    `<path class="land dim" d="${window.IRELAND_PATH || ''}"></path>` +
-    `<path class="land" d="${window.UK_PATH || ''}"></path>` + dots + ghostMark;
+    html`<path class="land dim" d="${window.IRELAND_PATH || ''}"></path><path class="land" d="${window.UK_PATH || ''}"></path>${dots}${ghostMark}`;
   $('map').querySelectorAll('.dot').forEach((d) =>
     d.addEventListener('click', () => select(places[+d.dataset.i])));
-  $('chips').innerHTML = places.map((p, i) =>
-    `<button class="placechip${p === selected ? ' on' : ''}" data-i="${i}">${p.name}<span class="lvl">${p.level || 'postcode'}</span></button>`).join('');
+  $('chips').innerHTML = html`${places.map((p, i) =>
+    html`<button class="placechip${p === selected ? ' on' : ''}" data-i="${i}">${p.name}<span class="lvl">${p.level || 'postcode'}</span></button>`)}`;
   $('chips').querySelectorAll('.placechip').forEach((c) =>
     c.addEventListener('click', () => select(places[+c.dataset.i])));
 }
@@ -213,20 +221,20 @@ async function watch() {
 }
 
 /* ── the dossier ── */
-function section(title, body) { return `<section><h3>${title}</h3>${body}</section>`; }
+function section(title, body) { return html`<section><h3>${title}</h3>${body}</section>`; }
 function bars(rows, colour) {
   const max = Math.max(...rows.map((r) => r.n), 1);
   return rows.map((r) =>
-    `<div class="bar"><span class="t" title="${r.t}">${r.t}</span>
+    html`<div class="bar"><span class="t" title="${r.t}">${r.t}</span>
      <span><span class="v" style="width:${(100 * r.n / max).toFixed(1)}%;${colour ? 'background:' + colour : ''}"></span></span>
-     <span class="n">${r.n}</span></div>`).join('');
+     <span class="n">${r.n}</span></div>`);
 }
 
 async function select(p) {
   selected = p; drawMap();
   showPane('place');
   const d = $('dossier');
-  d.innerHTML = `<div class="dhead"><h2>${p.name}</h2>
+  d.innerHTML = html`<div class="dhead"><h2>${p.name}</h2>
       <span class="dsub">${p.district || ''} · ${p.level || 'postcode'}${p.lsoaName ? ' · ' + p.lsoaName : ''}</span>
       <button class="del" id="unwatch">${p.ephemeral ? 'Watch' : 'Unwatch'}</button></div>
     <div class="mp" id="mp">…</div><div class="cards" id="cards"></div>
@@ -263,10 +271,10 @@ async function select(p) {
       let margin = '';
       try {
         const r = (await gateway.parliament.electionResult({ id: String(c.id) })).value;
-        margin = `<div class="margin">${r.result} · majority ${(+r.majority).toLocaleString('en-GB')} · turnout ${Math.round(100 * r.turnout / r.electorate)}%</div>`;
+        margin = html`<div class="margin">${r.result} · majority ${(+r.majority).toLocaleString('en-GB')} · turnout ${Math.round(100 * r.turnout / r.electorate)}%</div>`;
       } catch (e) { /* margin optional */ }
       $('mp').style.borderLeftColor = '#' + (m.latestParty.backgroundColour || '444');
-      $('mp').innerHTML = `<b>${m.nameDisplayAs}</b> <span class="party">· ${m.latestParty.name}</span>
+      $('mp').innerHTML = html`<b>${m.nameDisplayAs}</b> <span class="party">· ${m.latestParty.name}</span>
         <div class="margin">${c.name}</div>${margin}`;
     } catch (e) { $('mp').innerHTML = '<span class="quiet">seat unknown for this level</span>'; }
   })();
@@ -277,7 +285,7 @@ async function select(p) {
     try {
       if (!p.districtCode) throw 0;
       const pay = (await gateway.nomis.medianPay({ geography: p.districtCode, sex: '8', item: '2', pay: '7', measures: '20100', time: 'latest' })).obs[0];
-      cards.push(`<div class="stat"><i>median pay</i><b>${money(pay.obs_value.value)}</b><small>full-time, ${p.district}</small></div>`);
+      cards.push(html`<div class="stat"><i>median pay</i><b>${money(pay.obs_value.value)}</b><small>full-time, ${p.district}</small></div>`);
     } catch (e) {}
     try {
       if (!p.districtSlug) throw 0;
@@ -285,11 +293,11 @@ async function select(p) {
       if (months.length) {
         const now = months[0], ago = months[months.length - 1];
         const chg = 100 * (now.averagePrice - ago.averagePrice) / ago.averagePrice;
-        cards.push(`<div class="stat"><i>avg house price</i><b>${money(now.averagePrice)}</b>
+        cards.push(html`<div class="stat"><i>avg house price</i><b>${money(now.averagePrice)}</b>
           <small class="${chg < 0 ? 'down' : 'up'}">${chg >= 0 ? '▲' : '▼'} ${Math.abs(chg).toFixed(1)}% on a year ago</small></div>`);
       }
     } catch (e) {}
-    $('cards').innerHTML = cards.join('');
+    $('cards').innerHTML = html`${cards}`;
   })();
 
   // Crime: the month's incidents within a mile, by category — then the same
@@ -298,14 +306,14 @@ async function select(p) {
   (async () => {
     try {
       const cs = await gateway.policeUk.streetCrimes({ lat, lng: lon });
-      if (!cs.length) { $('crime').innerHTML = section('crime · last month · 1 mile', '<p class="quiet">little or nothing recorded — Scotland and Greater Manchester do not publish street-level data here</p>'); return; }
+      if (!cs.length) { $('crime').innerHTML = section('crime · last month · 1 mile', html`<p class="quiet">little or nothing recorded — Scotland and Greater Manchester do not publish street-level data here</p>`); return; }
       const by = {};
       for (const c of cs) by[c.category] = (by[c.category] || 0) + 1;
       const rows = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t, n]) => ({ t: t.replace(/-/g, ' '), n }));
       $('crime').innerHTML = section(`crime · ${cs[0].month} · 1 mile · ${cs.length} recorded`,
-        bars(rows, '#e05c5c') +
-        (cs.length < 30 ? '<p class="quiet">low counts can be coverage: Scotland and Greater Manchester publish nothing street-level here</p>' : '') +
-        '<div id="trend" class="qmeta">fetching the last six months…</div>');
+        html`${bars(rows, '#e05c5c')}${
+          cs.length < 30 ? html`<p class="quiet">low counts can be coverage: Scotland and Greater Manchester publish nothing street-level here</p>` : ''
+        }<div id="trend" class="qmeta">fetching the last six months…</div>`);
       // Walk back from the latest published month.
       const [y0, m0] = cs[0].month.split('-').map(Number);
       const months = [cs[0].month], counts = [cs.length];
@@ -329,15 +337,15 @@ async function select(p) {
       const max = Math.max(...seq, 1);
       const chg = seq[0] ? Math.round(100 * (seq[seq.length - 1] - seq[0]) / seq[0]) : 0;
       const bars6 = seq.map((n, i) =>
-        `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">
+        html`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">
            <div style="width:70%;height:${Math.max(3, 46 * n / max)}px;background:${i === seq.length - 1 ? 'var(--sl-red)' : '#7a4040'};border-radius:2px 2px 0 0" title="${mseq[i]}: ${n}"></div>
            <span style="font-size:8.5px;color:var(--sl-dim);font-family:ui-monospace,monospace">${mseq[i].slice(5)}</span>
-         </div>`).join('');
+         </div>`);
       const t = $('trend');
-      if (t) t.outerHTML = `<div style="margin-top:10px">
+      if (t) t.outerHTML = html`<div style="margin-top:10px">
         <div class="qmeta" style="margin:0 0 5px">six-month trend · ${chg >= 0 ? '▲' : '▼'} ${Math.abs(chg)}% vs ${mseq[0]}</div>
         <div style="display:flex;align-items:flex-end;gap:4px;height:62px">${bars6}</div></div>`;
-    } catch (e) { $('crime').innerHTML = section('crime', '<p class="quiet">unavailable</p>'); }
+    } catch (e) { $('crime').innerHTML = section('crime', html`<p class="quiet">unavailable</p>`); }
   })();
 
   // Census: the LSOA's ethnic composition (postcode level only).
@@ -348,8 +356,8 @@ async function select(p) {
       const segs = obs.map((o) => { const label = o.c2021_eth_20.description.split(',')[0];
         return { label, pct: +o.obs_value.value, colour: ETH_COLOURS[label.split(' ')[0]] || '#888' }; });
       $('eth').innerHTML = section('neighbourhood · census 2021',
-        `<div class="eth">${segs.map((s) => `<span style="width:${s.pct}%;background:${s.colour}" title="${s.label} ${s.pct}%"></span>`).join('')}</div>
-         <div class="ethkey">${segs.map((s) => `<span><i style="background:${s.colour}"></i>${s.label} ${s.pct}%</span>`).join('')}</div>`);
+        html`<div class="eth">${segs.map((s) => html`<span style="width:${s.pct}%;background:${s.colour}" title="${s.label} ${s.pct}%"></span>`)}</div>
+         <div class="ethkey">${segs.map((s) => html`<span><i style="background:${s.colour}"></i>${s.label} ${s.pct}%</span>`)}</div>`);
     } catch (e) { $('eth').innerHTML = ''; }
   })();
 
@@ -358,24 +366,24 @@ async function select(p) {
     try {
       if (p.level === 'outcode') { $('sales').innerHTML = ''; return; }
       const items = ((await gateway.landRegistry.pricesPaid({ 'propertyAddress.postcode': p.postcode, _pageSize: '6', _sort: '-transactionDate' })).result || {}).items || [];
-      if (!items.length) { $('sales').innerHTML = section('sales at this postcode', '<p class="quiet">no registered sales — commercial or newly-built postcodes are often empty</p>'); return; }
+      if (!items.length) { $('sales').innerHTML = section('sales at this postcode', html`<p class="quiet">no registered sales — commercial or newly-built postcodes are often empty</p>`); return; }
       $('sales').innerHTML = section('sales at this postcode · land registry',
-        '<table>' + items.map((s) => `<tr><td><b>${money(s.pricePaid)}</b></td>
+        html`<table>${items.map((s) => html`<tr><td><b>${money(s.pricePaid)}</b></td>
           <td>${(s.propertyAddress.paon || '')} ${(s.propertyAddress.street || '').toLowerCase()}</td>
-          <td>${(s.propertyType.prefLabel[0] || {})._value || ''}</td><td>${s.transactionDate}</td></tr>`).join('') + '</table>');
+          <td>${(s.propertyType.prefLabel[0] || {})._value || ''}</td><td>${s.transactionDate}</td></tr>`)}</table>`);
     } catch (e) { $('sales').innerHTML = ''; }
   })();
 
   // Schools — read THROUGH THE GRAPH, so the virtual join does the work.
   (async () => {
     try {
-      if (p.ephemeral) { $('schools').innerHTML = section('schools', '<p class="quiet">watch this place to index its schools</p>'); return; }
+      if (p.ephemeral) { $('schools').innerHTML = section('schools', html`<p class="quiet">watch this place to index its schools</p>`); return; }
       const r = await gateway.kg.query({ cypher:
         `MATCH (p:UkPlace {id:'${p.id}'})-[:HAS_SCHOOL]->(s:School) RETURN s.name AS name ORDER BY name` });
       const names = (r.rows || []).map((x) => x.name).filter(Boolean);
       $('schools').innerHTML = section(`schools within 1.5 km · ${(r.rows || []).length}`,
-        names.length ? `<p style="font-size:12.5px;line-height:1.8;color:var(--sl-dim)">${names.slice(0, 10).join(' · ')}</p>`
-                     : '<p class="quiet">none mapped — coverage tracks Wikidata, not reality</p>');
+        names.length ? html`<p style="font-size:12.5px;line-height:1.8;color:var(--sl-dim)">${names.slice(0, 10).join(' · ')}</p>`
+                     : html`<p class="quiet">none mapped — coverage tracks Wikidata, not reality</p>`);
     } catch (e) { $('schools').innerHTML = ''; }
   })();
 
@@ -390,8 +398,8 @@ async function select(p) {
       const rated = es.filter((e) => /^\d$/.test(e.RatingValue));
       const bad = rated.filter((e) => +e.RatingValue <= 2);
       const body = bad.length
-        ? '<table>' + bad.slice(0, 6).map((e) => `<tr><td><b>${e.RatingValue}★</b></td><td>${e.BusinessName}</td><td>${e.BusinessType.split('/')[0]}</td></tr>`).join('') + '</table>'
-        : `<p class="quiet">${total ?? rated.length} businesses within a mile, none below 3★</p>`;
+        ? html`<table>${bad.slice(0, 6).map((e) => html`<tr><td><b>${e.RatingValue}★</b></td><td>${e.BusinessName}</td><td>${e.BusinessType.split('/')[0]}</td></tr>`)}</table>`
+        : html`<p class="quiet">${total ?? rated.length} businesses within a mile, none below 3★</p>`;
       $('food').innerHTML = section('food hygiene · 1 mile', body);
     } catch (e) { $('food').innerHTML = ''; }
   })();
@@ -401,7 +409,7 @@ async function select(p) {
     try {
       const items = (await gateway.eaFloods.floodWarnings({ lat, long: lon, dist: '15' })).items || [];
       $('floods').innerHTML = items.length
-        ? section('flood alerts · live', '<table>' + items.map((f) => `<tr><td><b>${f.severity}</b></td><td>${f.description}</td></tr>`).join('') + '</table>')
+        ? section('flood alerts · live', html`<table>${items.map((f) => html`<tr><td><b>${f.severity}</b></td><td>${f.description}</td></tr>`)}</table>`)
         : '';
     } catch (e) { $('floods').innerHTML = ''; }
   })();
@@ -481,17 +489,16 @@ function fmtCell(v) {
   return String(v);
 }
 function askHome() {
-  const freeAsk = `<div class="qgroup"><h4>Ask anything</h4>
+  const freeAsk = html`<div class="qgroup"><h4>Ask anything</h4>
     <div class="searchrow"><input id="freeq" placeholder="in your own words — a query is generated and shown" autocomplete="off">
     <button class="del" id="freego">Ask</button></div></div>`;
-  $('ask').innerHTML = freeAsk + QUESTIONS.map(([group, qs], gi) =>
-    `<div class="qgroup"><h4>${group}</h4>` +
-    qs.map(([q, view, params], qi) => {
+  $('ask').innerHTML = html`${freeAsk}${QUESTIONS.map(([group, qs], gi) =>
+    html`<div class="qgroup"><h4>${group}</h4>${qs.map(([q, view, params], qi) => {
       const inputs = (params || []).map((p) =>
-        `<input class="qparam" data-name="${p.name}" value="${p.value}" title="${p.label}"
-           style="width:110px;background:#0a0b0e;border:1px solid var(--sl-line);border-radius:5px;color:var(--sl-ink);padding:4px 8px;font:inherit;font-size:12.5px;margin-left:8px">`).join('');
-      return `<div class="qbtn" data-g="${gi}" data-q="${qi}" role="button" style="display:flex;align-items:center;justify-content:space-between"><span>${q}</span><span>${inputs}</span></div>`;
-    }).join('') + '</div>').join('');
+        html`<input class="qparam" data-name="${p.name}" value="${p.value}" title="${p.label}"
+           style="width:110px;background:#0a0b0e;border:1px solid var(--sl-line);border-radius:5px;color:var(--sl-ink);padding:4px 8px;font:inherit;font-size:12.5px;margin-left:8px">`);
+      return html`<div class="qbtn" data-g="${gi}" data-q="${qi}" role="button" style="display:flex;align-items:center;justify-content:space-between"><span>${q}</span><span>${inputs}</span></div>`;
+    })}</div>`)}`;
   $('ask').querySelectorAll('.qbtn').forEach((btn) => btn.addEventListener('click', (e) => {
     if (e.target.classList.contains('qparam')) return; // typing, not asking
     const [q, view, params, note] = QUESTIONS[+btn.dataset.g][1][+btn.dataset.q];
@@ -516,9 +523,9 @@ async function askFree(question) {
   } catch (e) { es.close(); renderFailure(question, e); }
 }
 function renderPending(question, waitText, note) {
-  $('ask').innerHTML = `<p class="qmeta">${question}</p>
+  $('ask').innerHTML = html`<p class="qmeta">${question}</p>
     <p class="quiet" id="askwait">${waitText}</p>
-    ${note ? `<p class="quiet" style="opacity:0.7">${note}</p>` : ''}
+    ${note ? html`<p class="quiet" style="opacity:0.7">${note}</p>` : ''}
     <div id="askprog" class="qmeta" style="margin-top:6px"></div>`;
 }
 /* THE STANDARD PROGRESS FEED: one event per producer fetch, plus an elapsed
@@ -542,7 +549,7 @@ function progressFeed() {
   return es;
 }
 function renderFailure(question, e) {
-  $('ask').innerHTML = `<p class="qmeta">${question}</p><p class="quiet">${String(e).slice(0, 160)}</p>`;
+  $('ask').innerHTML = html`<p class="qmeta">${question}</p><p class="quiet">${String(e).slice(0, 160)}</p>`;
   setTimeout(askHome, 4000);
 }
 /* The answer plus its working: rows as a table, and an expandable "how this
@@ -551,18 +558,18 @@ function renderFailure(question, e) {
 function renderAnswer(question, res) {
   const rows = res.rows || [];
   const cost = res.cost || {};
-  const back = '<button class="qbtn" id="askback" style="width:auto;margin-top:12px">← other questions</button>';
-  const how = res.cypher ? `<details style="margin-top:12px"><summary class="qmeta" style="cursor:pointer">how this was answered</summary>
-      <pre style="background:#0e1013;border:1px solid var(--sl-line);border-radius:8px;padding:10px 12px;font-size:11.5px;line-height:1.5;overflow-x:auto;color:var(--sl-dim)">${String(res.cypher).replace(/</g,'&lt;')}</pre>
+  const back = html`<button class="qbtn" id="askback" style="width:auto;margin-top:12px">← other questions</button>`;
+  const how = res.cypher ? html`<details style="margin-top:12px"><summary class="qmeta" style="cursor:pointer">how this was answered</summary>
+      <pre style="background:#0e1013;border:1px solid var(--sl-line);border-radius:8px;padding:10px 12px;font-size:11.5px;line-height:1.5;overflow-x:auto;color:var(--sl-dim)">${res.cypher}</pre>
       <p class="qmeta" style="margin:6px 0 0">${cost.apiCalls || 0} live source call${(cost.apiCalls || 0) === 1 ? '' : 's'} · ${cost.ms || '?'} ms${(res.warnings || []).length ? ' · ' + res.warnings[0].slice(0, 90) : ''}</p></details>` : '';
   if (!rows.length) {
-    $('ask').innerHTML = `<p class="qmeta">${question}</p><p class="quiet">nothing — which for floods and bad kitchens is the answer you want</p>${how}${back}`;
+    $('ask').innerHTML = html`<p class="qmeta">${question}</p><p class="quiet">nothing — which for floods and bad kitchens is the answer you want</p>${how}${back}`;
   } else {
     const cols = Object.keys(rows[0]);
-    $('ask').innerHTML = `<p class="qmeta">${question} · ${rows.length} row${rows.length === 1 ? '' : 's'}` +
-      ((cost.apiCalls || 0) ? ` · ${cost.apiCalls} live fetch${cost.apiCalls === 1 ? '' : 'es'}` : ' · answered from the warm graph') + `</p>
-      <div style="overflow-x:auto"><table><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr>` +
-      rows.map((r) => `<tr>${cols.map((c) => `<td>${fmtCell(r[c])}</td>`).join('')}</tr>`).join('') + '</table></div>' + how + back;
+    $('ask').innerHTML = html`<p class="qmeta">${question} · ${rows.length} row${rows.length === 1 ? '' : 's'}${
+      cost.apiCalls ? ` · ${cost.apiCalls} live fetch${cost.apiCalls === 1 ? '' : 'es'}` : ' · answered from the warm graph'}</p>
+      <div style="overflow-x:auto"><table><tr>${cols.map((c) => html`<th>${c}</th>`)}</tr>${
+      rows.map((r) => html`<tr>${cols.map((c) => html`<td>${fmtCell(r[c])}</td>`)}</tr>`)}</table></div>${how}${back}`;
   }
   $('askback').onclick = askHome;
 }

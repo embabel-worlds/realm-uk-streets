@@ -25,3 +25,7 @@
   source shows an error and not an empty answer, the badge and the How-it-works link exist.
   `node --test tests/community-profile.spec.mjs`. Re-capture with the same `view_run` curl.
 
+- **`street-lens.spec.mjs`** — drives `apps/street-lens.html` in a real browser against made-up
+  sources whose every text holds markup: a place and its dossier, a click on the map, a question,
+  an empty answer and a failure all show the text as written, and nothing in it runs. Ordinary
+  names draw the same page as before. `node --test tests/street-lens.spec.mjs`.
