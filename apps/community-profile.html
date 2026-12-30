@@ -206,7 +206,7 @@ const $ = (id) => document.getElementById(id);
 const tip = $('tip');
 const fmt = (n, d = 0) => (n == null || n === '' || isNaN(+n)) ? '—' : (+n).toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
 const money = (n) => (n == null || isNaN(+n)) ? '—' : (+n >= 1e6 ? '£' + (+n / 1e6).toFixed(1) + 'M' : +n >= 1e3 ? '£' + Math.round(+n / 1e3) + 'k' : '£' + Math.round(+n));
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let place = null, dial = 60, freshness = {}, pendingDial = null;
 const VIEWS = ['PlaceProfile', 'SmartInsights', 'SchoolReadinessAtPlace', 'IndicatorTrendAtPlace', 'GrantsIntoPlaceByYear', 'WhoFundsThisPlace', 'CharitiesOperatingHere', 'CharityChangesHere', 'MyPlaces'];
 
